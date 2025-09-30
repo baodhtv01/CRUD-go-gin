@@ -1,0 +1,64 @@
+services:
+  # PostgreSQL Database Service
+  postgres_db:
+    image: postgres:15-alpine
+    container_name: crud_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: crud_demo
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "5432:5432"
+    volumes:
+      # Mount volume để persist data
+      - postgres_data:/var/lib/postgresql/data
+      # Mount init scripts nếu cần
+      - ./init-db:/docker-entrypoint-initdb.d
+    networks:
+      - crud_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d crud_demo"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # Go API Service
+  go_api:
+    build: 
+      context: .
+      dockerfile: Dockerfile
+    container_name: crud_go_api
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      # Database configuration for Docker
+      DB_HOST: postgres_db
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: password
+      DB_NAME: crud_demo
+      DB_SSLMODE: disable
+      # Server configuration
+      PORT: 8080
+      GIN_MODE: release
+    depends_on:
+      postgres_db:
+        condition: service_healthy
+    networks:
+      - crud_network
+    volumes:
+      # Mount logs nếu cần
+      - ./logs:/app/logs
+
+# Networks
+networks:
+  crud_network:
+    driver: bridge
+
+# Volumes
+volumes:
+  postgres_data:
+    driver: local
